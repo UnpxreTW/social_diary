@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixes
+
+- Missing Traditional Chinese translations added for the Road to Sixty import
+
 ## [5.0.1]
 
 This Update lets you import your Road to Sixty data into the diary, and Chinese, Japanese, Korean and Thai first letters no longer show as boxes.
