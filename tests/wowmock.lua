@@ -157,7 +157,7 @@ local NOOPS = {
     "HighlightText", "Insert",
     "LockHighlight", "UnlockHighlight", "Disable", "Enable", "SetAlpha",
     "RegisterForClicks", "SetNormalTexture", "SetHighlightTexture",
-    "SetWordWrap", "SetMaxLines", "EnableMouseWheel",
+    "SetWordWrap", "SetNonSpaceWrap", "SetMaxLines", "EnableMouseWheel",
     "SetOrientation", "SetValueStep", "SetObeyStepOnDrag", "SetThumbTexture",
     "SetNumeric", "SetSpacing", "SetClipsChildren", "SetBlendMode", "SetScale",
     "SetShadowOffset", "SetShadowColor", "SetGradient", "SetDesaturated",

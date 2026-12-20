@@ -158,3 +158,25 @@ local failing = Run({ family = function() error("no") end, locale = English })
 Eq(failing.FONT.note.file, FRIZ, "a family that errors leaves no plain font")
 local without = Run({ family = function(name) return FakeFont(name) end, locale = English })
 Eq(without.FONT.note.file, FRIZ, "a family without its roman font was kept")
+
+--------------------------------------------------------------------------
+Section("text breaks between any two characters")
+
+-- Chinese has no spaces: Style.Text lets a line break anywhere, so it wraps
+-- in its width instead of being cut off.
+local Style = T.ns.Style
+local words = Style.Text(UIParent, Style.FONT.body)
+local wrap = words.recorded.calls.SetNonSpaceWrap
+Check(wrap ~= nil and wrap[1] == true, "Style.Text breaks lines where there is no space")
+-- A client without the method still gets its text. The mock raises on a
+-- method it doesn't know, so false stands in for the client's nil.
+local older = CreateFrame("Frame", nil, UIParent)
+local make = older.CreateFontString
+function older:CreateFontString(...)
+    local text = make(self, ...)
+    text.SetNonSpaceWrap = false
+    return text
+end
+local plainWords = Style.Text(older, Style.FONT.body)
+Check(plainWords ~= nil and plainWords.recorded.calls.SetNonSpaceWrap == nil,
+    "a client without it still gets its text")
