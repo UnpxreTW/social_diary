@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixes
+
+- Chinese text now wraps instead of being cut off
+
 ## [5.2.0]
 
 With this update, the diary now marks players you've already met in the Dungeon Finder window with a paper strip, so you can see who you know in a group before you join. Also, Searching _Recently nearby_ now searches all days instead of just the selected one, and the look and feel settings get a page of their own.

@@ -14,11 +14,15 @@ local Style = ns.Style
 --------------------------------------------------------------------------
 
 -- A string of text on `parent` in `font`, left-justified (OVERLAY unless
--- `layer` is given).
+-- `layer` is given). It may break a line between any two characters, not
+-- only at spaces: Chinese has no spaces, and without this a line of it is
+-- cut off at its width instead of wrapping. A long word with no space in it
+-- breaks mid-word in the same way.
 function Style.Text(parent, font, layer)
     local text = parent:CreateFontString(nil, layer or "OVERLAY")
     text:SetFontObject(font)
     text:SetJustifyH("LEFT")
+    if text.SetNonSpaceWrap then text:SetNonSpaceWrap(true) end
     return text
 end
 
