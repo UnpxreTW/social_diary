@@ -242,9 +242,52 @@ local function FontOf(mark)
     return INK.line
 end
 
+-- Whether `ch` (one character) is wide: Chinese and Japanese, which are
+-- written without spaces, so a line of them may break between any two
+-- (U+2E80 to U+9FFF, U+F900 to U+FFEF). Hangul is not wide: its letters
+-- (U+3130 to U+318F) and half-width forms (U+FFA0 to U+FFDC) are left out,
+-- since Korean puts spaces between its words.
+local function Wide(ch)
+    if #ch ~= 3 then return false end
+    local b1, b2, b3 = ch:byte(1, 3)
+    local cp = (b1 - 224) * 4096 + (b2 - 128) * 64 + (b3 - 128)
+    if (cp >= 12592 and cp <= 12687) or (cp >= 65440 and cp <= 65500) then return false end
+    return (cp >= 11904 and cp <= 40959) or (cp >= 63744 and cp <= 65519)
+end
+
+-- Marks that never begin a row (closing) and never end one (opening).
+local CLOSING, OPENING = {}, {}
+for ch in ("、。，．：；！？）」』】〉》〕｝％"):gmatch("[\192-\255][\128-\191]*") do CLOSING[ch] = true end
+for ch in ("（「『【〈《〔｛"):gmatch("[\192-\255][\128-\191]*") do OPENING[ch] = true end
+
+local function First(s) return s:match("^[\192-\255][\128-\191]*") or s:sub(1, 1) end
+local function Last(s) return s:match("[\192-\255][\128-\191]*$") or s:sub(-1) end
+
+-- A word cut into its wide characters, one a piece, with the runs of other
+-- characters between them whole. A word with no wide character is itself.
+local function Pieces(word)
+    if not word:find("[\226-\239]") then return { word } end
+    local out, narrow, i = {}, nil, 1
+    while i <= #word do
+        local j = i + 1
+        while j <= #word and word:byte(j) >= 128 and word:byte(j) < 192 do j = j + 1 end
+        local ch = word:sub(i, j - 1)
+        if Wide(ch) then
+            if narrow then out[#out + 1], narrow = narrow, nil end
+            out[#out + 1] = ch
+        else
+            narrow = (narrow or "") .. ch
+        end
+        i = j
+    end
+    if narrow then out[#out + 1] = narrow end
+    return out
+end
+
 -- A line as atoms: the words of its ink runs, each mark whole (a name, a
 -- tail, a sum: never broken), each { text, w, font, mark, space (a space
--- before it) }; a rank line's name, figures and the arrow between.
+-- before it), brk (a row may begin here though there was no space: between
+-- two wide characters) }; a rank line's name, figures and the arrow between.
 local function Atoms(leaf, line)
     local atoms = {}
     if line.rank then
@@ -269,11 +312,19 @@ local function Atoms(leaf, line)
                         i = b + 1
                     else
                         a, b = t:find("^[^ ]+", i)
-                        atoms[#atoms + 1] = { text = t:sub(a, b), font = INK.line, space = pending }
-                        pending = false
+                        for _, piece in ipairs(Pieces(t:sub(a, b))) do
+                            atoms[#atoms + 1] = { text = piece, font = INK.line, space = pending }
+                            pending = false
+                        end
                         i = b + 1
                     end
                 end
+            end
+        end
+        for k = 2, #atoms do
+            local before, after = Last(atoms[k - 1].text), First(atoms[k].text)
+            if not atoms[k].space and Wide(before) and Wide(after) and not CLOSING[after] and not OPENING[before] then
+                atoms[k].brk = true
             end
         end
     end
@@ -284,22 +335,26 @@ local function Atoms(leaf, line)
 end
 
 -- Atoms into rows no wider than `width`: a break only where there was a
--- space (a name's comma stays with it). Sets each atom's `row` and `x`;
--- returns how many rows.
+-- space (a name's comma stays with it) or between wide characters (`brk`).
+-- Sets each atom's `row` and `x`; returns how many rows.
 local function Flow(leaf, atoms, width)
     local space = Space(leaf, INK.line)
     local groups = {}
     for _, atom in ipairs(atoms) do
-        if atom.space or not groups[1] then groups[#groups + 1] = { atom } else table.insert(groups[#groups], atom) end
+        if atom.space or atom.brk or not groups[1] then
+            groups[#groups + 1] = { atom }
+        else
+            table.insert(groups[#groups], atom)
+        end
     end
     local row, x = 1, 0
     for _, g in ipairs(groups) do
-        local w = 0
+        local w, gap = 0, g[1].space and space or 0
         for _, atom in ipairs(g) do w = w + atom.w end
-        if x > 0 and x + space + w > width then
+        if x > 0 and x + gap + w > width then
             row, x = row + 1, 0
         elseif x > 0 then
-            x = x + space
+            x = x + gap
         end
         for _, atom in ipairs(g) do
             atom.row, atom.x = row, x
