@@ -564,6 +564,95 @@ local same = CityTrips.Stops({ t = 1, to = 2, came = 8640, left = 8620, back = 1
 Eq(Plain(same[#same].lines[1].text), "Came and went with 86s", "came and went")
 
 --------------------------------------------------------------------------
+Section("a line of Chinese breaks between its characters")
+
+-- Chinese is written without spaces, so a line of it may break between any
+-- two characters; a closing mark never begins a row and an opening one
+-- never ends one. Korean puts spaces between its words and breaks only
+-- there, as English does. The mock measures 6 a byte: a Chinese character
+-- is 18 wide, nine of them to a row of S.width.
+local function Laid(text, marks)
+    local stops = CityTrips.Stops
+    CityTrips.Stops = function() return { { lines = { { text = text, marks = marks } } } } end
+    local ok, plan = pcall(CityTrips.Plan, usual, USUAL, {})
+    CityTrips.Stops = stops
+    if not ok then error(plan, 0) end
+    local laid = plan.places[1]
+    local rows = {}
+    for _, atom in ipairs(laid.atoms) do
+        rows[atom.row] = rows[atom.row] or {}
+        table.insert(rows[atom.row], atom)
+    end
+    return laid, rows
+end
+-- Atoms' words as written, a space where there was one.
+local function Words(atoms)
+    local s = ""
+    for k, atom in ipairs(atoms) do s = s .. ((k > 1 and atom.space) and " " or "") .. atom.text end
+    return s
+end
+local CLOSES = { ["、"] = true, ["。"] = true, ["，"] = true, ["："] = true, ["」"] = true, ["）"] = true }
+local OPENS = { ["「"] = true, ["（"] = true }
+-- Every row inside the column, no closing mark first, no opening one last.
+local function Kept(laid, rows, what)
+    for r = 1, laid.rows do
+        local row = rows[r]
+        local last = row[#row]
+        Check(last.x + last.w <= S.width, what .. ": row " .. r .. " runs past the column: " .. Words(row))
+        Check(r == 1 or not CLOSES[row[1].text:sub(1, 3)], what .. ": row " .. r .. " begins with a closing mark")
+        Check(r == laid.rows or not OPENS[last.text:sub(-3)], what .. ": row " .. r .. " ends with an opening mark")
+    end
+end
+
+local LONG = "學會了七個新配方：初級治療藥水、初級法力藥水、強效治療藥水"
+local laid, rows = Laid(LONG)
+Check(laid.rows > 1, "a long Chinese line kept to one row")
+Eq(Words(laid.atoms), LONG, "a Chinese line's characters lost or moved")
+Kept(laid, rows, "a long Chinese line")
+-- No space between characters: nine of them fill a row exactly.
+laid, rows = Laid("一二三四五六七八九十")
+Eq(#rows[1], 9, "a row of Chinese characters held other than nine")
+for k = 2, #rows[1] do
+    Eq(rows[1][k].x, rows[1][k - 1].x + rows[1][k - 1].w, "a gap between two Chinese characters")
+end
+-- The tenth character would begin the second row, but it closes the ninth.
+laid, rows = Laid("一二三四五六七八九、十一二")
+Eq(rows[2] and rows[2][1].text, "九", "a closing mark parted from the character before it")
+Kept(laid, rows, "a closing mark at the break")
+-- The ninth would end the first row, but it opens the tenth.
+laid, rows = Laid("一二三四五六七八「九十」一二")
+Eq(rows[2] and rows[2][1].text, "「", "an opening mark parted from the character after it")
+Kept(laid, rows, "an opening mark at the break")
+-- A number among Chinese characters stays whole, with them.
+laid, rows = Laid("製作了17厚絨線繃帶，還有另外十二件東西")
+Kept(laid, rows, "a number among Chinese characters")
+local at
+for k, atom in ipairs(laid.atoms) do if atom.text == "17" then at = k end end
+Check(at ~= nil, "a number among Chinese characters cut")
+Check(at and laid.atoms[at - 1].row == laid.atoms[at].row and laid.atoms[at + 1].row == laid.atoms[at].row,
+    "a row broke on either side of a number among Chinese characters")
+-- A name is never broken, though the line round it is.
+laid, rows = Laid("和阿爾薩斯交易了一把劍，還有很多其他的東西", { { s = "阿爾薩斯", kind = "name" } })
+Kept(laid, rows, "a Chinese line with a name")
+local name
+for _, atom in ipairs(laid.atoms) do if atom.mark then name = atom.text end end
+Eq(name, "阿爾薩斯", "a name in a Chinese line broken")
+-- English breaks where it did: only at its spaces.
+local ENGLISH = "Bought a Bolt of Woolen Cloth, two Linen Shirts and a Small Brown Pouch from the vendor"
+laid, rows = Laid(ENGLISH)
+Check(laid.rows > 1, "a long English line kept to one row")
+Eq(Words(laid.atoms), ENGLISH, "an English line's words lost or moved")
+Kept(laid, rows, "a long English line")
+for _, atom in ipairs(laid.atoms) do Check(not atom.brk, "an English word may be broken: " .. atom.text) end
+for r = 2, laid.rows do Check(rows[r][1].space, "an English row began inside a word: " .. Words(rows[r])) end
+-- Korean too: a word of it is never cut.
+laid = Laid("가나다라마바사아자차카타파하")
+Eq(#laid.atoms, 1, "a Korean word cut")
+Eq(laid.rows, 1, "a Korean word broken")
+laid = Laid("ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ")
+Eq(#laid.atoms, 1, "Korean letters cut")
+
+--------------------------------------------------------------------------
 Section("the thread stays in its column")
 
 -- Every thread the pen draws on a sheet, as asked of Scribble.Thread: its
